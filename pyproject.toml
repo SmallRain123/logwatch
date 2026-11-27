@@ -1,0 +1,11 @@
+[project]
+name = "logwatch"
+version = "0.1.0"
+description = "轮询采集日志错误、统计每日告警次数并推送到飞书"
+requires-python = ">=3.11"
+dependencies = [
+    "grip>=4.6.2",
+]
+
+[tool.uv]
+package = false

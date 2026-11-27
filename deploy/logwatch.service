@@ -1,0 +1,23 @@
+[Unit]
+Description=logwatch - poll logs and push error summaries to Feishu
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=admin
+Group=admin
+WorkingDirectory=/home/admin/logwatch
+Environment=LOGWATCH_CONFIG=/home/admin/logwatch/config.toml
+# 敏感信息（webhook/secret）建议放这里：sudo install -m 600 deploy/logwatch.env /etc/logwatch.env
+EnvironmentFile=-/etc/logwatch.env
+# 先执行过一次 `cd /home/admin/logwatch && uv sync`
+ExecStart=/home/admin/.local/bin/uv run --no-sync python -m logwatch run
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=logwatch
+
+[Install]
+WantedBy=multi-user.target

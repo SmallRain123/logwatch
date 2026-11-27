@@ -1,0 +1,97 @@
+# logwatch 配置说明见 README.md
+# 环境变量优先级：LOGWATCH_FEISHU_WEBHOOK / LOGWATCH_FEISHU_SECRET > 本文件
+
+[general]
+poll_interval = 60              # 轮询间隔（秒），最小值 5
+timezone = "Asia/Shanghai"      # 日报按此时区切分自然日
+state_db = "state/logwatch.db"  # 相对路径以配置文件所在目录为基准
+retention_days = 30             # 事件保留天数
+
+[report]
+daily_at = "09:00"              # 每天几点推送“前一天”汇总
+top_errors = 10                 # 卡片里展开前 N 类错误
+samples_per_error = 2           # 每类错误附带几条日志样例
+send_when_empty = true          # 当天 0 错误时是否也推送（建议 true，证明采集链路存活）
+max_card_chars = 12000          # 卡片正文预算（UTF-8 字节），飞书单条上限约 30KB
+
+[alert]
+enabled = true
+window_seconds = 300            # 滚动窗口：最近 5 分钟
+threshold = 20                  # 窗口内达到 20 次立刻告警
+cooldown_seconds = 900          # 推送后 15 分钟内不重复告警
+
+[feishu]
+# 飞书群 -> 设置 -> 群机器人 -> 添加“自定义机器人”，复制 Webhook 地址
+# 配置优先级：进程环境变量 > .env 文件 > 本文件
+# 默认自动读取本文件同目录的 .env；也可显式指定路径（LOGWATCH_ENV_FILE 环境变量优先）：
+# env_file = "/home/zhangxiaoyu/.local/python/bot/.env"
+# 兼容的 .env / 环境变量名：
+#   webhook: LOGWATCH_FEISHU_WEBHOOK / FEISHU_WEBHOOK_URL / FEISHU_WEBHOOK
+#   secret:  LOGWATCH_FEISHU_SECRET / FEISHU_BOT_SECRET / FEISHU_SECRET
+#   keyword: LOGWATCH_FEISHU_KEYWORD / FEISHU_KEYWORD
+webhook = ""
+# 如果机器人开启了“签名校验”，把密钥填这里或放到 LOGWATCH_FEISHU_SECRET
+secret = ""
+# 如果机器人开了“自定义关键词”，填上关键词（会附加在卡片末尾）
+keyword = ""
+
+# ---------------- 错误识别规则 ----------------
+# 按顺序匹配，第一条命中的规则生效；正则直接写 Python re 语法
+[[rules]]
+name = "critical"
+pattern = '(?i)\b(fatal|panic|critical|emergency|segfault|out of memory|oom-kill)\b'
+severity = "CRITICAL"
+
+[[rules]]
+name = "traceback"
+pattern = '(?i)traceback \(most recent call last\)'
+severity = "ERROR"
+
+[[rules]]
+name = "error"
+pattern = '(?i)\b(error|err|exception|failed|failure)\b'
+severity = "ERROR"
+
+# 需要统计告警（warning）时把 enabled 改成 true
+[[rules]]
+name = "warning"
+pattern = '(?i)\b(warn|warning)\b'
+severity = "WARNING"
+enabled = false
+
+# ---------------- 日志来源 ----------------
+# 1) 普通日志文件/目录：改成你自己的应用日志路径后启用
+[[sources]]
+type = "file"
+name = "app"
+enabled = false
+paths = ["/data/app/logs/*.log"]
+start_position = "beginning"     # 首次启用补读历史；默认 end 只跟新日志
+# 可选：先按关键字预过滤，减少无关行
+# include = '(?i)\b(error|exception|traceback|fatal|panic|critical)\b'
+max_bytes_per_poll = 4194304     # 每轮每个来源最多读 4MB，剩余下轮继续
+max_line_bytes = 65536           # 单行超过 64KB 视为超长行丢弃
+
+# 2) 系统日志文件
+[[sources]]
+type = "file"
+name = "syslog"
+enabled = true
+paths = ["/var/log/syslog", "/var/log/kern.log", "/var/log/auth.log"]
+start_position = "end"           # 不回灌历史系统日志
+
+# 3) systemd journal（需要 systemd-journal / adm 组权限，见 README）
+[[sources]]
+type = "journal"
+name = "journal"
+enabled = true
+units = []                       # 空 = 所有 unit；示例 ["nginx.service", "myapp.service"]
+initial_lookback_seconds = 120   # 首次从 2 分钟前开始读，避免一上来回灌历史
+
+# 4) Docker 容器日志
+[[sources]]
+type = "docker"
+name = "docker"
+enabled = true
+containers = ["*"]               # * = 所有运行中的容器；也可写 ["pg-demo", "nginx"]
+initial_lookback_seconds = 120
